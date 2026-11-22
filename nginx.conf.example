@@ -1,0 +1,75 @@
+# Example Nginx reverse proxy for Voice Web Bridge Node.js Proxy.
+#
+# - Browsers MUST use HTTPS/WSS (getUserMedia requires a secure context).
+# - Minecraft server plugins can connect to /bridge-ws over EITHER:
+#     * wss://voice.example.com/bridge-ws  (HTTPS, recommended)
+#     * ws://voice.example.com/bridge-ws   (plain HTTP — works even without TLS on the plugin side)
+#
+# Adapt: server_name, TLS certificate paths, and proxy_pass port (default 3000).
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# --- Plain HTTP: allow Minecraft plugin tunnels over ws://, redirect browsers to HTTPS ---
+server {
+    listen 80;
+    listen [::]:80;
+    server_name voice.example.com;
+
+    # Allow Minecraft plugins to connect via ws://voice.example.com/bridge-ws (or http://...)
+    location = /bridge-ws {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # Redirect browser visits to HTTPS
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# --- HTTPS: browser voice page + /voice-ws + /bridge-ws ---
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name voice.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/voice.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/voice.example.com/privkey.pem;
+
+    # WebSocket endpoints (browser clients + Minecraft server tunnels)
+    location ~ ^/(voice-ws|bridge-ws)$ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # Static voice page + /health served by Express
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
