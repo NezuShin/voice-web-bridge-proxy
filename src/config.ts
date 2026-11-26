@@ -96,7 +96,7 @@ function normalizePublicUrl(raw: string | undefined): string | null {
 }
 
 export function loadConfig(overrides: Partial<ProxyConfig> = {}): ProxyConfig {
-  const defaultWebpageDir = path.resolve(__dirname, '../../webpage');
+  const defaultWebpageDir = path.resolve(__dirname, '../webpage');
   const envWebpageDir = process.env.WEBPAGE_DIR?.trim();
 
   const base: ProxyConfig = {

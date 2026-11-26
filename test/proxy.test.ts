@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { AddressInfo } from 'net';
 import WebSocket, { type RawData } from 'ws';
 import { createProxyServer, type ProxyServerInstance } from '../src/app';
@@ -142,8 +145,18 @@ async function startTestProxy(
   };
 }
 
-test('Express serves allowlisted webpage assets, /health, and blocks non-allowlisted files', async () => {
-  const { instance, baseHttp } = await startTestProxy();
+test('Express serves webpageDir statically without filters and exposes /health', async () => {
+  assert.equal(loadConfig().webpageDir, path.resolve(__dirname, '../webpage'));
+
+  const tmpWebpage = fs.mkdtempSync(path.join(os.tmpdir(), 'vwb-webpage-'));
+  fs.mkdirSync(path.join(tmpWebpage, 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(tmpWebpage, 'extra'), { recursive: true });
+  fs.writeFileSync(path.join(tmpWebpage, 'voicechat.html'), '<!doctype html><title>VOICE WEB BRIDGE</title>');
+  fs.writeFileSync(path.join(tmpWebpage, 'lib', 'decoderWorker.min.wasm'), Buffer.from([0x00, 0x61, 0x73, 0x6d]));
+  fs.writeFileSync(path.join(tmpWebpage, 'README.md'), '# Webpage Readme');
+  fs.writeFileSync(path.join(tmpWebpage, 'extra', 'custom.txt'), 'unfiltered static asset');
+
+  const { instance, baseHttp } = await startTestProxy({ webpageDir: tmpWebpage });
   try {
     const htmlRes = await fetch(`${baseHttp}/voicechat.html`);
     assert.equal(htmlRes.status, 200);
@@ -153,10 +166,21 @@ test('Express serves allowlisted webpage assets, /health, and blocks non-allowli
 
     const rootRes = await fetch(`${baseHttp}/`);
     assert.equal(rootRes.status, 200);
+    assert.ok((await rootRes.text()).includes('VOICE WEB BRIDGE'));
 
     const wasmRes = await fetch(`${baseHttp}/lib/decoderWorker.min.wasm`);
     assert.equal(wasmRes.status, 200);
-    assert.equal(wasmRes.headers.get('content-type'), 'application/wasm');
+    assert.match(wasmRes.headers.get('content-type') ?? '', /^application\/wasm\b/);
+
+    const readmeRes = await fetch(`${baseHttp}/README.md`);
+    assert.equal(readmeRes.status, 200);
+
+    const extraRes = await fetch(`${baseHttp}/extra/custom.txt`);
+    assert.equal(extraRes.status, 200);
+    assert.equal(await extraRes.text(), 'unfiltered static asset');
+
+    const missingRes = await fetch(`${baseHttp}/missing.txt`);
+    assert.equal(missingRes.status, 404);
 
     const healthRes = await fetch(`${baseHttp}/health`);
     assert.equal(healthRes.status, 200);
@@ -164,14 +188,9 @@ test('Express serves allowlisted webpage assets, /health, and blocks non-allowli
     assert.equal(health.status, 'ok');
     assert.equal(health.servers, 0);
     assert.equal(health.clients, 0);
-
-    // Non-allowlisted files in webpage/ must return 404
-    const readmeRes = await fetch(`${baseHttp}/README.md`);
-    assert.equal(readmeRes.status, 404);
-    const verifyRes = await fetch(`${baseHttp}/.test/verify.js`);
-    assert.equal(verifyRes.status, 404);
   } finally {
     await instance.close();
+    fs.rmSync(tmpWebpage, { recursive: true, force: true });
   }
 });
 

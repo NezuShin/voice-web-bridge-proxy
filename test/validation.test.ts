@@ -206,7 +206,7 @@ test('isAllowedPluginCloseCode restricts close codes', () => {
 });
 
 test('real vendored opus-recorder encoder packets pass validateOpusPacket', async () => {
-  const encoderPath = path.resolve(__dirname, '../../webpage/lib/encoderWorker.min.js');
+  const encoderPath = path.resolve(__dirname, '../webpage/lib/encoderWorker.min.js');
   if (!fs.existsSync(encoderPath)) return;
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports

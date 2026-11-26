@@ -16,40 +16,6 @@ export interface ProxyServerInstance {
   close(): Promise<void>;
 }
 
-const STATIC_ALLOWLIST: ReadonlyArray<{
-  route: string;
-  relPath: string;
-  contentType?: string;
-  cacheControl: string;
-}> = [
-  { route: '/', relPath: 'voicechat.html', cacheControl: 'no-cache' },
-  { route: '/voicechat.html', relPath: 'voicechat.html', cacheControl: 'no-cache' },
-  { route: '/app.js', relPath: 'app.js', cacheControl: 'no-cache' },
-  { route: '/styles.css', relPath: 'styles.css', cacheControl: 'no-cache' },
-  {
-    route: '/lib/encoderWorker.min.js',
-    relPath: 'lib/encoderWorker.min.js',
-    cacheControl: 'public, max-age=86400'
-  },
-  {
-    route: '/lib/decoderWorker.min.js',
-    relPath: 'lib/decoderWorker.min.js',
-    cacheControl: 'public, max-age=86400'
-  },
-  {
-    route: '/lib/decoderWorker.min.wasm',
-    relPath: 'lib/decoderWorker.min.wasm',
-    contentType: 'application/wasm',
-    cacheControl: 'public, max-age=86400'
-  },
-  {
-    route: '/lib/PixelifySans.ttf',
-    relPath: 'lib/PixelifySans.ttf',
-    contentType: 'font/ttf',
-    cacheControl: 'public, max-age=86400'
-  }
-];
-
 function extractRemoteIp(req: IncomingMessage, trustProxy: ProxyConfig['trustProxy']): string {
   if (trustProxy !== false) {
     const xff = req.headers['x-forwarded-for'];
@@ -83,26 +49,6 @@ export function createProxyServer(config: ProxyConfig): ProxyServerInstance {
     next();
   });
 
-  const webpageRoot = path.resolve(config.webpageDir);
-  if (!fs.existsSync(path.join(webpageRoot, 'voicechat.html'))) {
-    logger.warn(`voicechat.html not found in WEBPAGE_DIR (${webpageRoot}) — static page routes will 404`);
-  }
-
-  for (const entry of STATIC_ALLOWLIST) {
-    const fullPath = path.join(webpageRoot, entry.relPath);
-    app.get(entry.route, (_req: Request, res: Response) => {
-      if (!fs.existsSync(fullPath)) {
-        res.status(404).type('text/plain').send('Not Found');
-        return;
-      }
-      res.setHeader('Cache-Control', entry.cacheControl);
-      if (entry.contentType) {
-        res.type(entry.contentType);
-      }
-      res.sendFile(fullPath);
-    });
-  }
-
   const tunnelManager = new TunnelManager(config, createLogger(config.logLevel, 'tunnel'));
   const clientHandler = new ClientHandler(config, tunnelManager, createLogger(config.logLevel, 'client'));
 
@@ -114,6 +60,12 @@ export function createProxyServer(config: ProxyConfig): ProxyServerInstance {
       uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000)
     });
   });
+
+  const webpageRoot = path.resolve(config.webpageDir);
+  if (!fs.existsSync(webpageRoot)) {
+    logger.warn(`Webpage directory not found (${webpageRoot}) — static routes will 404`);
+  }
+  app.use(express.static(webpageRoot, { index: ['index.html', 'voicechat.html'] }));
 
   app.use((_req: Request, res: Response) => {
     res.status(404).type('text/plain').send('Not Found');

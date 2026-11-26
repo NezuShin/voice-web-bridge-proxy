@@ -36,7 +36,7 @@ See [`nginx.conf.example`](nginx.conf.example):
 
 | Path | Protocol | Purpose |
 |---|---|---|
-| `/`, `/voicechat.html`, `/app.js`, `/styles.css`, `/lib/*` | HTTP GET | Strict allowlist static serving of the browser voice client |
+| `/*` | HTTP GET | Static files served directly from `./webpage` (`WEBPAGE_DIR`) |
 | `/health` | HTTP GET | JSON health check (`status`, `servers`, `clients`, `uptimeSeconds`) |
 | `/bridge-ws` | WebSocket (`ws://` or `wss://`) | Single multiplexed tunnel from a Minecraft server plugin |
 | `/voice-ws?id=<serverId>.<sessionUuid>` | WebSocket (`wss://`) | Browser voice client connection |
